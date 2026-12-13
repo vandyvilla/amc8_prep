@@ -1,0 +1,852 @@
+import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=3';
+import { GEOMETRY_TOPICS } from './data/geometry.js?v=3';
+import { PROBABILITY_TOPICS } from './data/probability.js?v=3';
+import { renderDiagram } from './components/diagrams.js?v=3';
+
+const STORAGE_KEY = 'amc8_quest_progress_v1';
+
+const LIVE_TOPICS = [...GEOMETRY_TOPICS, ...PROBABILITY_TOPICS];
+const ALL_TOPICS = [...LIVE_TOPICS, ...UPCOMING_TOPICS];
+const ALL_PROBLEMS = LIVE_TOPICS.flatMap(t =>
+  t.problems.map(p => ({ ...p, topicId: t.id, topicTitle: t.title, pillar: t.pillar }))
+);
+
+// App state
+const state = {
+  view: 'dashboard', // 'dashboard' | 'topic' | 'quiz' | 'resources'
+  activePillarFilter: 'all',
+  searchQuery: '',
+  activeTopicId: null,
+  activeTab: 'concepts', // 'concepts' | 'videos' | 'practice'
+  flashcardMode: false,
+  revealedCards: new Set(),
+  revealedExamples: new Set(),
+  problemFeedback: {}, // problemId -> { selected, isCorrect }
+  shownHints: new Set(),
+  shownSolutions: new Set(),
+  quizOrder: [],
+  progress: loadProgress(),
+};
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        completedTopics: Array.isArray(parsed.completedTopics) ? parsed.completedTopics : [],
+        solvedProblems: Array.isArray(parsed.solvedProblems) ? parsed.solvedProblems : [],
+      };
+    }
+  } catch (err) {
+    console.warn('Could not load saved progress:', err);
+  }
+  return { completedTopics: [], solvedProblems: [] };
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+  } catch (err) {
+    console.warn('Could not save progress:', err);
+  }
+  updateHeaderStats();
+}
+
+function getXP() {
+  return state.progress.solvedProblems.length * 25 + state.progress.completedTopics.length * 50;
+}
+
+function updateHeaderStats() {
+  const xpEl = document.getElementById('statXp');
+  const solvedEl = document.getElementById('statSolved');
+  const totalEl = document.getElementById('statTotalProblems');
+  if (xpEl) xpEl.textContent = String(getXP());
+  if (solvedEl) solvedEl.textContent = String(state.progress.solvedProblems.length);
+  if (totalEl) totalEl.textContent = String(ALL_PROBLEMS.length);
+}
+
+function getPillarById(id) {
+  return PILLARS.find(p => p.id === id);
+}
+
+function difficultyBadgeClass(diff) {
+  if (diff === 'Warm-up') return 'badge-diff-warmup';
+  if (diff === 'Standard') return 'badge-diff-standard';
+  if (diff === 'Challenge') return 'badge-diff-challenge';
+  return 'badge-diff-boss';
+}
+
+function setNavActive() {
+  document.getElementById('navRoadmapBtn')?.classList.toggle('active', state.view === 'dashboard');
+  document.getElementById('navArchiveBtn')?.classList.toggle('active', state.view === 'archive');
+  document.getElementById('navResourcesBtn')?.classList.toggle('active', state.view === 'resources');
+}
+
+// ---------- RENDERERS ----------
+
+function render() {
+  setNavActive();
+  updateHeaderStats();
+  const root = document.getElementById('appRoot');
+  if (!root) return;
+
+  if (state.view === 'dashboard') {
+    root.innerHTML = renderDashboard();
+    attachDashboardEvents();
+  } else if (state.view === 'topic') {
+    root.innerHTML = renderTopicStudio();
+    attachTopicStudioEvents();
+  } else if (state.view === 'archive') {
+    root.innerHTML = renderArchiveView();
+    attachArchiveEvents();
+  } else if (state.view === 'quiz') {
+    root.innerHTML = renderQuizView();
+    attachQuizEvents();
+  } else if (state.view === 'resources') {
+    root.innerHTML = renderResourcesView();
+  }
+}
+
+function renderDashboard() {
+  const completedCount = state.progress.completedTopics.length;
+  const liveCount = LIVE_TOPICS.length;
+  const pct = liveCount > 0 ? Math.round((completedCount / liveCount) * 100) : 0;
+
+  const query = state.searchQuery.trim().toLowerCase();
+
+  const visiblePillars = PILLARS.filter(p =>
+    state.activePillarFilter === 'all' || state.activePillarFilter === p.id
+  );
+
+  const pillarSectionsHtml = visiblePillars.map(pillar => {
+    const topics = ALL_TOPICS.filter(t => {
+      if (t.pillar !== pillar.id) return false;
+      if (!query) return true;
+      return (
+        t.title.toLowerCase().includes(query) ||
+        t.id.toLowerCase().includes(query) ||
+        t.summary.toLowerCase().includes(query)
+      );
+    });
+
+    if (topics.length === 0) return '';
+
+    const isLive = pillar.status === 'live';
+
+    return `
+      <section class="pillar-section">
+        <div class="pillar-header">
+          <div class="pillar-title-group">
+            <div class="pillar-icon" style="background:${pillar.bgLight}; border:1px solid ${pillar.borderLight};">${pillar.icon}</div>
+            <div>
+              <h2>${pillar.name}</h2>
+              <div class="pillar-meta">${pillar.examWeight} · ${topics.length} topics</div>
+            </div>
+          </div>
+          <span class="badge ${isLive ? 'badge-live' : 'badge-soon'}">
+            ${isLive ? '● Interactive & Ready' : 'Coming Soon'}
+          </span>
+        </div>
+
+        <div class="topics-grid">
+          ${topics.map(t => renderTopicCard(t, pillar)).join('')}
+        </div>
+      </section>
+    `;
+  }).join('');
+
+  return `
+    <section class="hero">
+      <div>
+        <h1>Master the AMC 8, One Topic at a Time.</h1>
+        <p>
+          Explore the complete 28-topic AMC 8 roadmap. Start today with full interactive lessons,
+          free video walkthroughs, and real past AMC 8 exam problems in <strong>Geometry</strong> and <strong>Probability</strong>.
+        </p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="heroStartGeo" type="button">📐 Start Geometry (G1)</button>
+          <button class="btn btn-secondary" id="heroStartProb" type="button">🎲 Start Probability (P1)</button>
+        </div>
+      </div>
+
+      <div class="hero-card">
+        <div class="hero-card-label">Live Module Progress</div>
+        <div class="hero-card-big">${completedCount} / ${liveCount} Topics</div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width:${pct}%;"></div>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-top:0.65rem; font-size:0.82rem; color:#E0E7FF;">
+          <span>Solved: ${state.progress.solvedProblems.length}/${ALL_PROBLEMS.length} past problems</span>
+          <span>${pct}%</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="controls-bar">
+      <div class="filter-pills" role="tablist" aria-label="Filter by module">
+        <button class="pill ${state.activePillarFilter === 'all' ? 'active' : ''}" data-filter="all" type="button">All (28)</button>
+        ${PILLARS.map(p => `
+          <button class="pill ${state.activePillarFilter === p.id ? 'active' : ''}" data-filter="${p.id}" type="button">
+            ${p.icon} ${p.shortName}${p.status === 'live' ? ' ★' : ''}
+          </button>
+        `).join('')}
+      </div>
+
+      <input
+        type="search"
+        class="search-input"
+        id="topicSearch"
+        placeholder="Search topics (e.g. circles, dice)..."
+        value="${escapeHtml(state.searchQuery)}"
+      />
+    </div>
+
+    ${pillarSectionsHtml || '<p style="color:var(--text-muted); text-align:center; padding:2rem;">No topics matched your search. Try another keyword!</p>'}
+  `;
+}
+
+function renderTopicCard(topic, pillar) {
+  const isLive = topic.status === 'live';
+  const isCompleted = state.progress.completedTopics.includes(topic.id);
+  const solvedInTopic = isLive
+    ? topic.problems.filter(p => state.progress.solvedProblems.includes(p.id)).length
+    : 0;
+
+  return `
+    <article
+      class="topic-card ${isLive ? 'live' : 'upcoming'} ${isCompleted ? 'completed' : ''}"
+      ${isLive ? `data-topic-id="${topic.id}" tabindex="0" role="button"` : ''}
+    >
+      <div class="topic-card-top">
+        <span class="topic-code" style="background:${pillar.bgLight}; color:${pillar.color};">${topic.id}</span>
+        ${isCompleted
+          ? '<span class="badge badge-live">✓ Completed</span>'
+          : `<span class="badge badge-soon">${topic.range}</span>`}
+      </div>
+      <h3>${topic.title}</h3>
+      <p>${topic.summary}</p>
+      <div class="topic-card-footer">
+        <span>Freq: ${topic.frequency}</span>
+        ${isLive
+          ? `<span style="color:${pillar.color};">${solvedInTopic}/${topic.problems.length} Solved →</span>`
+          : '<span>Roadmap Preview</span>'}
+      </div>
+    </article>
+  `;
+}
+
+function renderTopicStudio() {
+  const topic = LIVE_TOPICS.find(t => t.id === state.activeTopicId);
+  if (!topic) return renderDashboard();
+
+  const pillar = getPillarById(topic.pillar);
+  const isCompleted = state.progress.completedTopics.includes(topic.id);
+  const idx = LIVE_TOPICS.findIndex(t => t.id === topic.id);
+  const prevTopic = idx > 0 ? LIVE_TOPICS[idx - 1] : null;
+  const nextTopic = idx < LIVE_TOPICS.length - 1 ? LIVE_TOPICS[idx + 1] : null;
+
+  return `
+    <div class="studio-nav">
+      <button class="btn btn-secondary btn-sm" id="backToMapBtn" type="button">← Back to Curriculum</button>
+      <div style="display:flex; gap:0.5rem;">
+        ${prevTopic ? `<button class="btn btn-secondary btn-sm" data-jump-topic="${prevTopic.id}" type="button">← ${prevTopic.id}</button>` : ''}
+        ${nextTopic ? `<button class="btn btn-secondary btn-sm" data-jump-topic="${nextTopic.id}" type="button">${nextTopic.id} →</button>` : ''}
+      </div>
+    </div>
+
+    <section class="studio-header">
+      <div class="studio-header-top">
+        <div>
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <span class="topic-code" style="background:${pillar.bgLight}; color:${pillar.color};">${pillar.icon} ${pillar.name} · ${topic.id}</span>
+            <span class="badge badge-soon">AMC 8 ${topic.range}</span>
+            <span class="badge badge-soon">Frequency: ${topic.frequency}</span>
+            ${topic.aopsWikiUrl ? `<a class="aops-video-chip" href="${topic.aopsWikiUrl}" target="_blank" rel="noopener noreferrer">📚 AoPS Wiki Guide ↗</a>` : ''}
+          </div>
+          <h1>${topic.title}</h1>
+          <p>${topic.summary}</p>
+        </div>
+
+        <button class="btn ${isCompleted ? 'btn-success' : 'btn-secondary'}" id="toggleCompleteBtn" type="button">
+          ${isCompleted ? '✓ Topic Completed' : '○ Mark Complete (+50 XP)'}
+        </button>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn ${state.activeTab === 'concepts' ? 'active' : ''}" data-tab="concepts" type="button">
+        📘 Full AoPS-Aligned Lesson (${topic.sublessons ? topic.sublessons.length : topic.concepts.length} Units)
+      </button>
+      <button class="tab-btn ${state.activeTab === 'videos' ? 'active' : ''}" data-tab="videos" type="button">
+        🎬 Free Video Lessons (${topic.videos.length})
+      </button>
+      <button class="tab-btn ${state.activeTab === 'practice' ? 'active' : ''}" data-tab="practice" type="button">
+        🏆 Past AMC 8 Problems (${topic.problems.length})
+      </button>
+    </div>
+
+    <div class="tab-panel">
+      ${state.activeTab === 'concepts' ? renderConceptsTab(topic) : ''}
+      ${state.activeTab === 'videos' ? renderVideosTab(topic) : ''}
+      ${state.activeTab === 'practice' ? renderPracticeTab(topic.problems) : ''}
+    </div>
+  `;
+}
+
+function renderConceptsTab(topic) {
+  return `
+    ${topic.sublessons && topic.sublessons.length > 0 ? `
+      <h2 class="section-heading">📖 AoPS Video-Aligned Study Units</h2>
+      <div class="sublessons-stack">
+        ${topic.sublessons.map(u => `
+          <article class="sublesson-card">
+            <div class="sublesson-top">
+              <h3>${u.title}</h3>
+              <a class="aops-video-chip" href="${u.aopsVideoUrl}" target="_blank" rel="noopener noreferrer">
+                ▶ ${u.aopsVideoTitle} ↗
+              </a>
+            </div>
+            <p class="sublesson-body">${u.explanation}</p>
+            <div class="sublesson-takeaway">★ Key Takeaway: ${u.keyTakeaway}</div>
+          </article>
+        `).join('')}
+      </div>
+    ` : ''}
+
+    ${topic.workedExamples && topic.workedExamples.length > 0 ? `
+      <h2 class="section-heading">✏️ Guided Worked Examples (Try Before Revealing!)</h2>
+      <div class="worked-grid">
+        ${topic.workedExamples.map((ex, i) => {
+          const exKey = `${topic.id}-ex-${i}`;
+          const isShown = state.revealedExamples.has(exKey);
+          return `
+            <section class="worked-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+                <span class="badge ${ex.level === 'Foundational' ? 'badge-diff-warmup' : 'badge-diff-challenge'}">${ex.level} Example</span>
+                <button class="btn btn-secondary btn-sm" type="button" data-toggle-example="${exKey}">
+                  ${isShown ? 'Hide Steps' : 'Show Walkthrough'}
+                </button>
+              </div>
+              <div class="worked-prompt">${ex.prompt}</div>
+              ${isShown ? `
+                <ol>
+                  ${ex.steps.map(s => `<li>${s}</li>`).join('')}
+                </ol>
+              ` : `<p style="font-size:0.84rem; color:var(--text-muted); font-style:italic;">Think through your strategy first, then click "Show Walkthrough" to check your steps.</p>`}
+            </section>
+          `;
+        }).join('')}
+      </div>
+    ` : ''}
+
+    ${topic.commonTraps && topic.commonTraps.length > 0 ? `
+      <section class="traps-card">
+        <h3>⚠️ AoPS & AMC 8 Warnings — Common Traps to Avoid</h3>
+        <ul>
+          ${topic.commonTraps.map(trap => `<li>${trap}</li>`).join('')}
+        </ul>
+      </section>
+    ` : ''}
+
+    <div class="concepts-toolbar">
+      <h2 class="section-heading" style="margin-bottom:0;">🃏 Formula & Strategy Flashcards</h2>
+      <button class="btn ${state.flashcardMode ? 'btn-primary' : 'btn-secondary'} btn-sm" id="toggleFlashcardBtn" type="button">
+        ${state.flashcardMode ? '👀 Show All Formulas' : '🃏 Flashcard Quiz Mode'}
+      </button>
+    </div>
+
+    <div class="concepts-grid">
+      ${topic.concepts.map((c, i) => {
+        const cardKey = `${topic.id}-c-${i}`;
+        const isRevealed = state.revealedCards.has(cardKey);
+        return `
+          <div
+            class="concept-card ${state.flashcardMode ? 'flashcard-hidden' : ''} ${isRevealed ? 'revealed' : ''}"
+            data-flashcard="${cardKey}"
+          >
+            <h3 style="font-size:1rem;">${c.title}</h3>
+            <div class="formula-box">${c.formula}</div>
+            <div class="concept-tip"><strong>💡 AMC 8 Pro Tip:</strong> ${c.tip}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderVideosTab(topic) {
+  const embedded = topic.videos.find(v => v.embedUrl);
+  return `
+    <div class="video-layout">
+      ${embedded ? `
+        <div class="video-player-card">
+          <div class="video-iframe-wrap">
+            <iframe
+              src="${embedded.embedUrl}"
+              title="${escapeHtml(embedded.title)}"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen
+            ></iframe>
+          </div>
+          <div class="video-caption">
+            <div class="resource-source">${embedded.source}</div>
+            <h3 style="font-size:1.05rem; margin:0.2rem 0;">${embedded.title}</h3>
+            <p style="font-size:0.86rem; color:var(--text-muted);">${embedded.note}</p>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="video-links-list">
+        <h3 style="font-size:1rem; margin-bottom:0.2rem;">All Free Video & Practice Links</h3>
+        ${topic.videos.map(v => `
+          <a class="resource-link-card" href="${v.externalUrl}" target="_blank" rel="noopener noreferrer">
+            <span class="resource-source">${v.source} ↗</span>
+            <strong>${v.title}</strong>
+            <span style="font-size:0.84rem; color:var(--text-muted);">${v.note}</span>
+          </a>
+        `).join('')}
+        <a class="resource-link-card" href="https://artofproblemsolving.com/alcumus" target="_blank" rel="noopener noreferrer">
+          <span class="resource-source">AoPS Alcumus · Free Adaptive Drills ↗</span>
+          <strong>Practice More ${getPillarById(topic.pillar).name} Problems</strong>
+          <span style="font-size:0.84rem; color:var(--text-muted);">Create a free AoPS account and pick this topic in Alcumus for unlimited adaptive drills.</span>
+        </a>
+      </div>
+    </div>
+  `;
+}
+
+function renderPracticeTab(problems) {
+  return `
+    <div class="problems-list">
+      ${problems.map(p => renderProblemCard(p)).join('')}
+    </div>
+  `;
+}
+
+function renderProblemCard(p) {
+  const fb = state.problemFeedback[p.id];
+  const isSolved = state.progress.solvedProblems.includes(p.id);
+  const showHint = state.shownHints.has(p.id);
+  const showSol = state.shownSolutions.has(p.id);
+
+  return `
+    <article class="problem-card" data-problem-id="${p.id}">
+      <div class="problem-header">
+        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+          <span class="problem-tag">${p.year} AMC 8 · Problem #${p.number}</span>
+          <span class="badge ${difficultyBadgeClass(p.difficulty)}">${p.difficulty}</span>
+          ${isSolved ? '<span class="badge badge-live">✓ Solved (+25 XP)</span>' : ''}
+        </div>
+        <a class="btn btn-ghost btn-sm" href="${p.aopsUrl}" target="_blank" rel="noopener noreferrer">AoPS Wiki ↗</a>
+      </div>
+
+      <p class="problem-statement">${p.statement}</p>
+
+      ${p.diagramId ? `<div class="problem-diagram-wrap">${renderDiagram(p.diagramId)}</div>` : ''}
+
+      <div class="choices-grid">
+        ${p.choices.map(c => {
+          let cls = '';
+          if (fb) {
+            if (c.label === fb.selected && fb.isCorrect) cls = 'correct';
+            else if (c.label === fb.selected && !fb.isCorrect) cls = 'wrong';
+            else if (c.label === p.answer && !fb.isCorrect && showSol) cls = 'correct';
+          }
+          return `
+            <button
+              class="choice-btn ${cls}"
+              type="button"
+              data-choose-problem="${p.id}"
+              data-choice="${c.label}"
+            >
+              <span class="choice-letter">${c.label}</span>
+              <span>${c.text}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      ${fb ? `
+        <div class="feedback-banner ${fb.isCorrect ? 'correct' : 'wrong'}">
+          ${fb.isCorrect
+            ? `🎉 Awesome! (${p.answer}) is correct! ${!isSolved ? '' : 'Great job mastering this AMC 8 problem.'}`
+            : `Not quite! (${fb.selected}) isn't right yet. Try using the Hint or test another approach!`}
+        </div>
+      ` : ''}
+
+      <div class="problem-tools">
+        <button class="btn btn-secondary btn-sm" type="button" data-toggle-hint="${p.id}">
+          ${showHint ? 'Hide Hint' : '💡 Show Hint'}
+        </button>
+        <button class="btn btn-secondary btn-sm" type="button" data-toggle-sol="${p.id}">
+          ${showSol ? 'Hide Step-by-Step Solution' : '📝 Show Solution'}
+        </button>
+      </div>
+
+      ${showHint ? `
+        <div class="hint-box">
+          <strong>💡 Hint:</strong> ${p.hint}
+        </div>
+      ` : ''}
+
+      ${showSol ? `
+        <div class="solution-box">
+          <strong>📝 Step-by-Step Solution (Answer: ${p.answer})</strong>
+          <ol>
+            ${p.solution.map(step => `<li>${step}</li>`).join('')}
+          </ol>
+        </div>
+      ` : ''}
+    </article>
+  `;
+}
+
+function renderQuizView() {
+  if (state.quizOrder.length === 0) {
+    state.quizOrder = shuffle([...ALL_PROBLEMS]);
+  }
+  const solvedCount = state.quizOrder.filter(p => state.progress.solvedProblems.includes(p.id)).length;
+
+  return `
+    <div class="quiz-header">
+      <div>
+        <span class="badge badge-live">⚡ Mixed Practice Arena</span>
+        <h1 style="font-size:1.5rem; margin-top:0.3rem;">Geometry & Probability Challenge</h1>
+        <p style="color:var(--text-muted); font-size:0.9rem;">
+          Randomized real past AMC 8 questions across all live Geometry and Probability topics.
+        </p>
+      </div>
+      <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
+        <span class="badge badge-diff-standard">Solved: ${solvedCount} / ${state.quizOrder.length}</span>
+        <button class="btn btn-secondary btn-sm" id="shuffleQuizBtn" type="button">🔀 Shuffle Order</button>
+        <button class="btn btn-secondary btn-sm" id="quizBackBtn" type="button">← Back to Map</button>
+      </div>
+    </div>
+
+    ${renderPracticeTab(state.quizOrder)}
+  `;
+}
+
+function renderArchiveView() {
+  const recentYears = [2025, 2024, 2023, 2022, 2020];
+  const classicProblems = ALL_PROBLEMS.filter(p => !recentYears.includes(p.year)).sort((a, b) => b.year - a.year || a.number - b.number);
+
+  const renderYearTable = (title, subtitle, probs) => `
+    <section class="archive-year-block">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <div>
+          <h2 style="font-size:1.15rem; font-weight:800;">${title}</h2>
+          <p style="font-size:0.84rem; color:var(--text-muted);">${subtitle}</p>
+        </div>
+        <span class="badge badge-diff-standard">${probs.length} Classified ${probs.length === 1 ? 'Problem' : 'Problems'}</span>
+      </div>
+      <table class="archive-table">
+        <thead>
+          <tr>
+            <th>Problem</th>
+            <th>Module & Topic</th>
+            <th>Difficulty</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${probs.map(p => {
+            const pillar = getPillarById(p.pillar);
+            const solved = state.progress.solvedProblems.includes(p.id);
+            return `
+              <tr>
+                <td><strong>${p.year} AMC 8 #${p.number}</strong></td>
+                <td>
+                  <span class="topic-code" style="background:${pillar.bgLight}; color:${pillar.color};">${p.topicId}</span>
+                  <span style="margin-left:0.35rem;">${p.topicTitle}</span>
+                </td>
+                <td><span class="badge ${difficultyBadgeClass(p.difficulty)}">${p.difficulty}</span></td>
+                <td>${solved ? '<span class="badge badge-live">✓ Solved</span>' : '<span class="badge badge-soon">Unsolved</span>'}</td>
+                <td>
+                  <button class="btn btn-secondary btn-sm" data-open-practice="${p.topicId}" type="button">Solve →</button>
+                </td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </section>
+  `;
+
+  return `
+    <div class="quiz-header">
+      <div>
+        <span class="badge badge-live">📊 5-Year Exam Classification (2020–2025)</span>
+        <h1 style="font-size:1.55rem; margin-top:0.3rem;">Past 5 Years AMC 8 Problem Map</h1>
+        <p style="color:var(--text-muted); font-size:0.92rem;">
+          Every classified Geometry & Probability question from the last 5 AMC 8 contests (note: no exam was held in 2021), plus hand-picked classics.
+        </p>
+      </div>
+      <button class="btn btn-secondary btn-sm" id="archiveBackBtn" type="button">← Back to Map</button>
+    </div>
+
+    ${recentYears.map(year => {
+      const probs = ALL_PROBLEMS.filter(p => p.year === year).sort((a, b) => a.number - b.number);
+      if (probs.length === 0) return '';
+      return renderYearTable(`${year} AMC 8`, `Geometry & Probability problems classified by topic`, probs);
+    }).join('')}
+
+    ${classicProblems.length > 0
+      ? renderYearTable('Classic Foundational AMC 8 Problems (Pre-2020)', 'High-yield classics covering complementary probability, angle ratios, and cylinder volume', classicProblems)
+      : ''}
+  `;
+}
+
+function attachArchiveEvents() {
+  document.getElementById('archiveBackBtn')?.addEventListener('click', () => {
+    state.view = 'dashboard';
+    render();
+  });
+
+  document.querySelectorAll('[data-open-practice]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeTopicId = btn.dataset.openPractice;
+      state.activeTab = 'practice';
+      state.view = 'topic';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+}
+
+function renderResourcesView() {
+  return `
+    <div class="quiz-header">
+      <div>
+        <span class="badge badge-live">100% Free Online Resources</span>
+        <h1 style="font-size:1.55rem; margin-top:0.3rem;">AMC 8 Free Resource Hub</h1>
+        <p style="color:var(--text-muted); font-size:0.92rem;">
+          The highest-quality free competition math courses, textbooks, and problem banks on the web.
+        </p>
+      </div>
+      <button class="btn btn-secondary btn-sm" id="resetProgressBtn" type="button">↺ Reset Local Progress</button>
+    </div>
+
+    <div class="resources-grid">
+      ${FREE_RESOURCE_HUB.map(r => `
+        <a class="resource-link-card" href="${r.url}" target="_blank" rel="noopener noreferrer">
+          <span class="resource-source">${r.type} ↗</span>
+          <strong style="font-size:1.05rem;">${r.name}</strong>
+          <p style="font-size:0.88rem; color:var(--text-muted);">${r.description}</p>
+        </a>
+      `).join('')}
+    </div>
+  `;
+}
+
+// ---------- EVENTS ----------
+
+function attachDashboardEvents() {
+  document.getElementById('heroStartGeo')?.addEventListener('click', () => openTopic('G1'));
+  document.getElementById('heroStartProb')?.addEventListener('click', () => openTopic('P1'));
+
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activePillarFilter = btn.dataset.filter;
+      render();
+    });
+  });
+
+  const searchInput = document.getElementById('topicSearch');
+  if (searchInput) {
+    searchInput.addEventListener('input', e => {
+      state.searchQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const refreshed = document.getElementById('topicSearch');
+      if (refreshed) {
+        refreshed.focus();
+        refreshed.setSelectionRange(pos, pos);
+      }
+    });
+  }
+
+  document.querySelectorAll('.topic-card.live').forEach(card => {
+    const handler = () => openTopic(card.dataset.topicId);
+    card.addEventListener('click', handler);
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handler();
+      }
+    });
+  });
+}
+
+function attachTopicStudioEvents() {
+  document.getElementById('backToMapBtn')?.addEventListener('click', () => {
+    state.view = 'dashboard';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  document.querySelectorAll('[data-jump-topic]').forEach(btn => {
+    btn.addEventListener('click', () => openTopic(btn.dataset.jumpTopic));
+  });
+
+  document.getElementById('toggleCompleteBtn')?.addEventListener('click', () => {
+    const id = state.activeTopicId;
+    const idx = state.progress.completedTopics.indexOf(id);
+    if (idx === -1) state.progress.completedTopics.push(id);
+    else state.progress.completedTopics.splice(idx, 1);
+    saveProgress();
+    render();
+  });
+
+  document.querySelectorAll('[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeTab = btn.dataset.tab;
+      render();
+    });
+  });
+
+  document.getElementById('toggleFlashcardBtn')?.addEventListener('click', () => {
+    state.flashcardMode = !state.flashcardMode;
+    state.revealedCards.clear();
+    render();
+  });
+
+  document.querySelectorAll('[data-flashcard]').forEach(card => {
+    card.addEventListener('click', () => {
+      if (!state.flashcardMode) return;
+      const key = card.dataset.flashcard;
+      if (state.revealedCards.has(key)) state.revealedCards.delete(key);
+      else state.revealedCards.add(key);
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-toggle-example]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.toggleExample;
+      if (state.revealedExamples.has(key)) state.revealedExamples.delete(key);
+      else state.revealedExamples.add(key);
+      render();
+    });
+  });
+
+  attachProblemEvents();
+}
+
+function attachQuizEvents() {
+  document.getElementById('quizBackBtn')?.addEventListener('click', () => {
+    state.view = 'dashboard';
+    render();
+  });
+
+  document.getElementById('shuffleQuizBtn')?.addEventListener('click', () => {
+    state.quizOrder = shuffle([...ALL_PROBLEMS]);
+    render();
+  });
+
+  attachProblemEvents();
+}
+
+function attachProblemEvents() {
+  document.querySelectorAll('[data-choose-problem]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.chooseProblem;
+      const choice = btn.dataset.choice;
+      const problem = ALL_PROBLEMS.find(p => p.id === pid);
+      if (!problem) return;
+
+      const isCorrect = choice === problem.answer;
+      state.problemFeedback[pid] = { selected: choice, isCorrect };
+
+      if (isCorrect && !state.progress.solvedProblems.includes(pid)) {
+        state.progress.solvedProblems.push(pid);
+        saveProgress();
+      }
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-toggle-hint]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.toggleHint;
+      if (state.shownHints.has(pid)) state.shownHints.delete(pid);
+      else state.shownHints.add(pid);
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-toggle-sol]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.toggleSol;
+      if (state.shownSolutions.has(pid)) state.shownSolutions.delete(pid);
+      else state.shownSolutions.add(pid);
+      render();
+    });
+  });
+}
+
+function openTopic(topicId) {
+  state.activeTopicId = topicId;
+  state.activeTab = 'concepts';
+  state.view = 'topic';
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+// Global topbar listeners
+document.getElementById('homeBtn')?.addEventListener('click', () => {
+  state.view = 'dashboard';
+  render();
+});
+
+document.getElementById('navRoadmapBtn')?.addEventListener('click', () => {
+  state.view = 'dashboard';
+  render();
+});
+
+document.getElementById('navArchiveBtn')?.addEventListener('click', () => {
+  state.view = 'archive';
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+document.getElementById('navQuizBtn')?.addEventListener('click', () => {
+  state.view = 'quiz';
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+document.getElementById('navResourcesBtn')?.addEventListener('click', () => {
+  state.view = 'resources';
+  render();
+  // Attach reset button listener after render
+  document.getElementById('resetProgressBtn')?.addEventListener('click', () => {
+    if (confirm('Reset all saved XP, solved problems, and completed topics?')) {
+      state.progress = { completedTopics: [], solvedProblems: [] };
+      state.problemFeedback = {};
+      saveProgress();
+      render();
+    }
+  });
+});
+
+// Initial render
+render();

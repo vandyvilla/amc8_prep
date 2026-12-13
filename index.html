@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMC 8 Quest — Interactive Math Prep</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" id="homeBtn" type="button" aria-label="Back to AMC 8 Dashboard">
+        <span class="brand-badge">AMC 8</span>
+        <span class="brand-title">Quest</span>
+      </button>
+
+      <nav class="topbar-actions" aria-label="Primary actions">
+        <button class="btn btn-ghost" id="navRoadmapBtn" type="button">Curriculum Map</button>
+        <button class="btn btn-ghost" id="navArchiveBtn" type="button">📊 5-Year Archive</button>
+        <button class="btn btn-primary" id="navQuizBtn" type="button">⚡ Mixed Practice</button>
+        <button class="btn btn-ghost" id="navResourcesBtn" type="button">Free Resources</button>
+      </nav>
+
+      <div class="stats-pill" id="headerStats" title="Your saved progress">
+        <span class="stat-item">⭐ <strong id="statXp">0</strong> XP</span>
+        <span class="stat-divider"></span>
+        <span class="stat-item">✅ <strong id="statSolved">0</strong>/<span id="statTotalProblems">0</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="appRoot">
+    <!-- Dynamic views render here -->
+  </main>
+
+  <footer class="footer">
+    <p>AMC 8 Quest · Built with free resources from OmegaLearn, Art of Problem Solving (AoPS), and Khan Academy. Progress is saved automatically in your browser.</p>
+  </footer>
+
+  <script type="module" src="./js/app.js?v=3"></script>
+</body>
+</html>
