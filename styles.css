@@ -373,6 +373,8 @@ body {
 .badge-diff-standard { background: #DBEAFE; color: #1E40AF; }
 .badge-diff-challenge { background: #FEF3C7; color: #92400E; }
 .badge-diff-boss { background: #FFE4E6; color: #9F1239; }
+.badge-practice { background: #F3E8FF; color: #6B21A8; border: 1px solid #D8B4FE; }
+.badge-official { background: #E0E7FF; color: #3730A3; }
 
 /* Topic Cards Grid */
 .topics-grid {

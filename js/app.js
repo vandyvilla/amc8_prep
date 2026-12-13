@@ -1,7 +1,7 @@
-import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=4';
-import { GEOMETRY_TOPICS } from './data/geometry.js?v=4';
-import { PROBABILITY_TOPICS } from './data/probability.js?v=4';
-import { renderDiagram } from './components/diagrams.js?v=4';
+import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=5';
+import { GEOMETRY_TOPICS } from './data/geometry.js?v=5';
+import { PROBABILITY_TOPICS } from './data/probability.js?v=5';
+import { renderDiagram } from './components/diagrams.js?v=5';
 
 const STORAGE_KEY = 'amc8_quest_progress_v1';
 
@@ -467,16 +467,25 @@ function renderProblemCard(p) {
   const isSolved = state.progress.solvedProblems.includes(p.id);
   const showHint = state.shownHints.has(p.id);
   const showSol = state.shownSolutions.has(p.id);
+  const isOfficial = p.isOfficial !== false && Boolean(p.year);
 
   return `
     <article class="problem-card" data-problem-id="${p.id}">
       <div class="problem-header">
-        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-          <span class="problem-tag">${p.year} AMC 8 · Problem #${p.number}</span>
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+          <span class="problem-tag">
+            ${isOfficial ? `🏆 ${p.year} AMC 8 · Problem #${p.number}` : '🧪 AMC 8-Style Practice'}
+          </span>
+          ${isOfficial
+            ? '<span class="badge badge-official">Official Past Exam</span>'
+            : '<span class="badge badge-practice">Original Practice · Not Past Exam</span>'}
+          ${p.unitTag ? `<span class="badge badge-soon">${p.unitTag}</span>` : ''}
           <span class="badge ${difficultyBadgeClass(p.difficulty)}">${p.difficulty}</span>
           ${isSolved ? '<span class="badge badge-live">✓ Solved (+25 XP)</span>' : ''}
         </div>
-        <a class="btn btn-ghost btn-sm" href="${p.aopsUrl}" target="_blank" rel="noopener noreferrer">AoPS Wiki ↗</a>
+        ${isOfficial && p.aopsUrl
+          ? `<a class="btn btn-ghost btn-sm" href="${p.aopsUrl}" target="_blank" rel="noopener noreferrer">AoPS Wiki ↗</a>`
+          : ''}
       </div>
 
       <p class="problem-statement">${p.statement}</p>
@@ -568,7 +577,8 @@ function renderQuizView() {
 
 function renderArchiveView() {
   const recentYears = [2025, 2024, 2023, 2022, 2020];
-  const classicProblems = ALL_PROBLEMS.filter(p => !recentYears.includes(p.year)).sort((a, b) => b.year - a.year || a.number - b.number);
+  const officialProblems = ALL_PROBLEMS.filter(p => p.isOfficial !== false && Boolean(p.year));
+  const classicProblems = officialProblems.filter(p => !recentYears.includes(p.year)).sort((a, b) => b.year - a.year || a.number - b.number);
 
   const renderYearTable = (title, subtitle, probs) => `
     <section class="archive-year-block">
@@ -626,7 +636,7 @@ function renderArchiveView() {
     </div>
 
     ${recentYears.map(year => {
-      const probs = ALL_PROBLEMS.filter(p => p.year === year).sort((a, b) => a.number - b.number);
+      const probs = officialProblems.filter(p => p.year === year).sort((a, b) => a.number - b.number);
       if (probs.length === 0) return '';
       return renderYearTable(`${year} AMC 8`, `Geometry & Probability problems classified by topic`, probs);
     }).join('')}
