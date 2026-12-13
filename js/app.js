@@ -1,7 +1,7 @@
-import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=3';
-import { GEOMETRY_TOPICS } from './data/geometry.js?v=3';
-import { PROBABILITY_TOPICS } from './data/probability.js?v=3';
-import { renderDiagram } from './components/diagrams.js?v=3';
+import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=4';
+import { GEOMETRY_TOPICS } from './data/geometry.js?v=4';
+import { PROBABILITY_TOPICS } from './data/probability.js?v=4';
+import { renderDiagram } from './components/diagrams.js?v=4';
 
 const STORAGE_KEY = 'amc8_quest_progress_v1';
 
@@ -18,6 +18,7 @@ const state = {
   searchQuery: '',
   activeTopicId: null,
   activeTab: 'concepts', // 'concepts' | 'videos' | 'practice'
+  activeVideoIndex: 0,
   flashcardMode: false,
   revealedCards: new Set(),
   revealedExamples: new Set(),
@@ -376,36 +377,73 @@ function renderConceptsTab(topic) {
 }
 
 function renderVideosTab(topic) {
-  const embedded = topic.videos.find(v => v.embedUrl);
+  const playableVideos = topic.videos.filter(v => v.youtubeId);
+  const safeIdx = Math.min(state.activeVideoIndex, Math.max(0, playableVideos.length - 1));
+  const activeVideo = playableVideos[safeIdx] || topic.videos[0];
+  const externalOnlyVideos = topic.videos.filter(v => !v.youtubeId);
+
   return `
     <div class="video-layout">
-      ${embedded ? `
+      ${activeVideo && activeVideo.youtubeId ? `
         <div class="video-player-card">
           <div class="video-iframe-wrap">
             <iframe
-              src="${embedded.embedUrl}"
-              title="${escapeHtml(embedded.title)}"
+              src="https://www.youtube.com/embed/${activeVideo.youtubeId}"
+              title="${escapeHtml(activeVideo.title)}"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowfullscreen
             ></iframe>
           </div>
           <div class="video-caption">
-            <div class="resource-source">${embedded.source}</div>
-            <h3 style="font-size:1.05rem; margin:0.2rem 0;">${embedded.title}</h3>
-            <p style="font-size:0.86rem; color:var(--text-muted);">${embedded.note}</p>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+              <span class="resource-source">${activeVideo.source}</span>
+              <a class="btn btn-secondary btn-sm" href="${activeVideo.externalUrl}" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a>
+            </div>
+            <h3 style="font-size:1.08rem; margin:0.35rem 0 0.25rem;">${activeVideo.title}</h3>
+            <p style="font-size:0.87rem; color:var(--text-muted);">${activeVideo.note}</p>
+
+            ${activeVideo.takeaways && activeVideo.takeaways.length > 0 ? `
+              <div class="video-takeaways-box">
+                <h4>📋 Key Knowledge Points in This Video</h4>
+                <ul>
+                  ${activeVideo.takeaways.map(pt => `<li>${pt}</li>`).join('')}
+                </ul>
+              </div>
+            ` : ''}
           </div>
         </div>
       ` : ''}
 
       <div class="video-links-list">
-        <h3 style="font-size:1rem; margin-bottom:0.2rem;">All Free Video & Practice Links</h3>
-        ${topic.videos.map(v => `
+        <h3 style="font-size:1rem; margin-bottom:0.2rem;">🎬 Select Exact Video Lesson (${playableVideos.length})</h3>
+        ${playableVideos.map((v, i) => `
+          <button
+            class="video-selector-card ${i === safeIdx ? 'active' : ''}"
+            type="button"
+            data-select-video="${i}"
+          >
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:0.5rem;">
+              <span class="resource-source">${v.source}</span>
+              <span class="badge ${i === safeIdx ? 'badge-live' : 'badge-soon'}">${i === safeIdx ? '▶ Playing' : '▶ Watch'}</span>
+            </div>
+            <strong style="font-size:0.94rem; color:var(--text);">${v.title}</strong>
+            <span style="font-size:0.82rem; color:var(--text-muted);">${v.note}</span>
+          </button>
+        `).join('')}
+
+        ${externalOnlyVideos.map(v => `
           <a class="resource-link-card" href="${v.externalUrl}" target="_blank" rel="noopener noreferrer">
             <span class="resource-source">${v.source} ↗</span>
             <strong>${v.title}</strong>
             <span style="font-size:0.84rem; color:var(--text-muted);">${v.note}</span>
+            ${v.takeaways && v.takeaways.length > 0 ? `
+              <ul style="margin-left:1.1rem; margin-top:0.25rem; font-size:0.8rem; color:var(--text-muted);">
+                ${v.takeaways.map(pt => `<li>${pt}</li>`).join('')}
+              </ul>
+            ` : ''}
           </a>
         `).join('')}
+
         <a class="resource-link-card" href="https://artofproblemsolving.com/alcumus" target="_blank" rel="noopener noreferrer">
           <span class="resource-source">AoPS Alcumus · Free Adaptive Drills ↗</span>
           <strong>Practice More ${getPillarById(topic.pillar).name} Problems</strong>
@@ -732,6 +770,13 @@ function attachTopicStudioEvents() {
     });
   });
 
+  document.querySelectorAll('[data-select-video]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeVideoIndex = Number(btn.dataset.selectVideo) || 0;
+      render();
+    });
+  });
+
   attachProblemEvents();
 }
 
@@ -790,6 +835,7 @@ function attachProblemEvents() {
 function openTopic(topicId) {
   state.activeTopicId = topicId;
   state.activeTab = 'concepts';
+  state.activeVideoIndex = 0;
   state.view = 'topic';
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });

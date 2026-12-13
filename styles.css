@@ -651,6 +651,54 @@ body {
   letter-spacing: 0.04em;
 }
 
+.video-takeaways-box {
+  margin-top: 0.9rem;
+  padding: 0.95rem 1.1rem;
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.video-takeaways-box h4 {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin-bottom: 0.45rem;
+}
+
+.video-takeaways-box ul {
+  margin-left: 1.15rem;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.video-selector-card {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.video-selector-card:hover {
+  border-color: #94A3B8;
+}
+
+.video-selector-card.active {
+  border-color: var(--primary);
+  background: #EEF2FF;
+}
+
 /* Past AMC 8 Problem Cards */
 .problems-list {
   display: flex;
