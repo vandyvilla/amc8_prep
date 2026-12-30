@@ -35,8 +35,8 @@ export const PILLARS = [
     color: '#D97706',
     bgLight: '#FFFBEB',
     borderLight: '#FDE68A',
-    status: 'coming-soon',
-    description: 'Fractions, ratios, percents, linear equations, distance-rate-time, sequences, and statistics.',
+    status: 'live',
+    description: 'Fractions, ratios, percents, exponents, linear equations, speed/work, sequences, inequalities, and statistics.',
     examWeight: '~25–30% of AMC 8',
   },
   {
@@ -47,8 +47,8 @@ export const PILLARS = [
     color: '#7C3AED',
     bgLight: '#F5F3FF',
     borderLight: '#DDD6FE',
-    status: 'coming-soon',
-    description: 'Divisibility rules, prime factorization, divisors, GCD/LCM, remainders, and base numbers.',
+    status: 'live',
+    description: 'Divisibility rules, prime factorization, divisors, GCD/LCM, remainders, units digits, and base numbers.',
     examWeight: '~15–20% of AMC 8',
   },
   {
@@ -59,38 +59,14 @@ export const PILLARS = [
     color: '#E11D48',
     bgLight: '#FFF1F2',
     borderLight: '#FECDD3',
-    status: 'coming-soon',
-    description: 'Systematic listing, permutations, combinations, Venn diagrams, charts, and logic puzzles.',
+    status: 'live',
+    description: 'Systematic casework, permutations, combinations, Venn diagrams, charts, and Pigeonhole logic puzzles.',
     examWeight: '~15–20% of AMC 8',
   },
 ];
 
-// Roadmap topics for Coming Soon pillars so students see the complete 28-topic AMC 8 syllabus
-export const UPCOMING_TOPICS = [
-  // Arithmetic & Algebra (A1-A8)
-  { id: 'A1', pillar: 'algebra', title: 'Fractions, Decimals & Percents', frequency: 'Very High', range: 'Q1–10', status: 'coming-soon', summary: 'Fast conversions, percent increase/decrease, and multi-step fraction word problems.' },
-  { id: 'A2', pillar: 'algebra', title: 'Ratios, Proportions & Rates', frequency: 'Very High', range: 'Q1–15', status: 'coming-soon', summary: 'Scaling quantities, unit conversions, and proportional reasoning.' },
-  { id: 'A3', pillar: 'algebra', title: 'Exponents & Square Roots', frequency: 'Medium', range: 'Q5–15', status: 'coming-soon', summary: 'Laws of exponents, scientific notation, and estimating radicals.' },
-  { id: 'A4', pillar: 'algebra', title: 'Linear Equations & Systems', frequency: 'Very High', range: 'Q5–18', status: 'coming-soon', summary: 'Translating word problems into equations, substitution, and elimination.' },
-  { id: 'A5', pillar: 'algebra', title: 'Distance-Rate-Time, Work & Mixtures', frequency: 'High', range: 'Q8–20', status: 'coming-soon', summary: 'Average speed, relative motion, combined work rates, and solution mixtures.' },
-  { id: 'A6', pillar: 'algebra', title: 'Sequences & Patterns', frequency: 'High', range: 'Q10–22', status: 'coming-soon', summary: 'Arithmetic and geometric sequences, telescoping sums, and spotting repeating patterns.' },
-  { id: 'A7', pillar: 'algebra', title: 'Inequalities & Absolute Value', frequency: 'Medium', range: 'Q10–20', status: 'coming-soon', summary: 'Bounding integer values and solving linear inequalities.' },
-  { id: 'A8', pillar: 'algebra', title: 'Mean, Median, Mode & Range', frequency: 'High', range: 'Q5–18', status: 'coming-soon', summary: 'Weighted averages, effect of adding/removing data points, and optimizing medians.' },
-
-  // Number Theory (N1-N6)
-  { id: 'N1', pillar: 'number-theory', title: 'Divisibility Rules', frequency: 'Very High', range: 'Q5–18', status: 'coming-soon', summary: 'Fast divisibility tests for 2, 3, 4, 5, 8, 9, 10, and 11.' },
-  { id: 'N2', pillar: 'number-theory', title: 'Primes & Prime Factorization', frequency: 'Very High', range: 'Q8–22', status: 'coming-soon', summary: 'Fundamental Theorem of Arithmetic, factor trees, and perfect squares/cubes.' },
-  { id: 'N3', pillar: 'number-theory', title: 'Number & Sum of Divisors', frequency: 'High', range: 'Q12–23', status: 'coming-soon', summary: 'Using prime exponents to count factors quickly and find odd/even divisor counts.' },
-  { id: 'N4', pillar: 'number-theory', title: 'GCD & LCM', frequency: 'High', range: 'Q8–20', status: 'coming-soon', summary: 'Finding greatest common divisors, least common multiples, and using GCD × LCM = a × b.' },
-  { id: 'N5', pillar: 'number-theory', title: 'Remainders & Units Digits', frequency: 'High', range: 'Q12–24', status: 'coming-soon', summary: 'Modular arithmetic basics, cyclic patterns of last digits, and calendar/clock math.' },
-  { id: 'N6', pillar: 'number-theory', title: 'Base Numbers & Place Value', frequency: 'Medium', range: 'Q15–25', status: 'coming-soon', summary: 'Expanded form of base-10 numbers, digit puzzles, and converting between bases.' },
-
-  // Counting & Logic (C1-C3, L1)
-  { id: 'C1', pillar: 'counting-logic', title: 'Casework & Systematic Listing', frequency: 'Very High', range: 'Q5–20', status: 'coming-soon', summary: 'Breaking counting problems into non-overlapping cases without missing or double-counting.' },
-  { id: 'C2', pillar: 'counting-logic', title: 'Permutations & Combinations', frequency: 'Very High', range: 'Q10–23', status: 'coming-soon', summary: 'Multiplication principle, factorials, nCr, arrangements with repeats, and path counting.' },
-  { id: 'C3', pillar: 'counting-logic', title: 'Principle of Inclusion-Exclusion (Venn)', frequency: 'Medium-High', range: 'Q10–22', status: 'coming-soon', summary: 'Counting overlapping sets cleanly using 2-set and 3-set Venn diagrams.' },
-  { id: 'L1', pillar: 'counting-logic', title: 'Charts, Logic Puzzles & Pigeonhole', frequency: 'High', range: 'Q1–18', status: 'coming-soon', summary: 'Interpreting bar/line/pie graphs, truth-tellers, and worst-case Pigeonhole Principle.' },
-];
+// All 5 pillars (30 topics) are now 100% live!
+export const UPCOMING_TOPICS = [];
 
 export const FREE_RESOURCE_HUB = [
   {

@@ -1,11 +1,20 @@
-import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=5';
-import { GEOMETRY_TOPICS } from './data/geometry.js?v=5';
-import { PROBABILITY_TOPICS } from './data/probability.js?v=5';
-import { renderDiagram } from './components/diagrams.js?v=5';
+import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=6';
+import { GEOMETRY_TOPICS } from './data/geometry.js?v=6';
+import { PROBABILITY_TOPICS } from './data/probability.js?v=6';
+import { ALGEBRA_TOPICS } from './data/algebra.js?v=6';
+import { NUMBER_THEORY_TOPICS } from './data/numberTheory.js?v=6';
+import { COUNTING_LOGIC_TOPICS } from './data/countingLogic.js?v=6';
+import { renderDiagram } from './components/diagrams.js?v=6';
 
 const STORAGE_KEY = 'amc8_quest_progress_v1';
 
-const LIVE_TOPICS = [...GEOMETRY_TOPICS, ...PROBABILITY_TOPICS];
+const LIVE_TOPICS = [
+  ...GEOMETRY_TOPICS,
+  ...PROBABILITY_TOPICS,
+  ...ALGEBRA_TOPICS,
+  ...NUMBER_THEORY_TOPICS,
+  ...COUNTING_LOGIC_TOPICS,
+];
 const ALL_TOPICS = [...LIVE_TOPICS, ...UPCOMING_TOPICS];
 const ALL_PROBLEMS = LIVE_TOPICS.flatMap(t =>
   t.problems.map(p => ({ ...p, topicId: t.id, topicTitle: t.title, pillar: t.pillar }))
@@ -162,23 +171,24 @@ function renderDashboard() {
       <div>
         <h1>Master the AMC 8, One Topic at a Time.</h1>
         <p>
-          Explore the complete 28-topic AMC 8 roadmap. Start today with full interactive lessons,
-          free video walkthroughs, and real past AMC 8 exam problems in <strong>Geometry</strong> and <strong>Probability</strong>.
+          All <strong>5 AMC 8 Pillars (${ALL_TOPICS.length} topics)</strong> are 100% live! Study AoPS-aligned lessons,
+          watch exact free AoPS YouTube walkthroughs, and solve ${ALL_PROBLEMS.length} real past AMC 8 &amp; practice problems.
         </p>
         <div class="hero-actions">
-          <button class="btn btn-primary" id="heroStartGeo" type="button">📐 Start Geometry (G1)</button>
-          <button class="btn btn-secondary" id="heroStartProb" type="button">🎲 Start Probability (P1)</button>
+          <button class="btn btn-primary" id="heroStartGeo" type="button">📐 Geometry (G1)</button>
+          <button class="btn btn-secondary" id="heroStartProb" type="button">🎲 Probability (P1)</button>
+          <button class="btn btn-secondary" id="heroStartAlg" type="button">🧮 Algebra (A1)</button>
         </div>
       </div>
 
       <div class="hero-card">
-        <div class="hero-card-label">Live Module Progress</div>
+        <div class="hero-card-label">Overall AMC 8 Mastery</div>
         <div class="hero-card-big">${completedCount} / ${liveCount} Topics</div>
         <div class="progress-track">
           <div class="progress-fill" style="width:${pct}%;"></div>
         </div>
         <div style="display:flex; justify-content:space-between; margin-top:0.65rem; font-size:0.82rem; color:#E0E7FF;">
-          <span>Solved: ${state.progress.solvedProblems.length}/${ALL_PROBLEMS.length} past problems</span>
+          <span>Solved: ${state.progress.solvedProblems.length}/${ALL_PROBLEMS.length} problems</span>
           <span>${pct}%</span>
         </div>
       </div>
@@ -186,10 +196,10 @@ function renderDashboard() {
 
     <div class="controls-bar">
       <div class="filter-pills" role="tablist" aria-label="Filter by module">
-        <button class="pill ${state.activePillarFilter === 'all' ? 'active' : ''}" data-filter="all" type="button">All (28)</button>
+        <button class="pill ${state.activePillarFilter === 'all' ? 'active' : ''}" data-filter="all" type="button">All (${ALL_TOPICS.length})</button>
         ${PILLARS.map(p => `
           <button class="pill ${state.activePillarFilter === p.id ? 'active' : ''}" data-filter="${p.id}" type="button">
-            ${p.icon} ${p.shortName}${p.status === 'live' ? ' ★' : ''}
+            ${p.icon} ${p.shortName}
           </button>
         `).join('')}
       </div>
@@ -559,9 +569,9 @@ function renderQuizView() {
     <div class="quiz-header">
       <div>
         <span class="badge badge-live">⚡ Mixed Practice Arena</span>
-        <h1 style="font-size:1.5rem; margin-top:0.3rem;">Geometry & Probability Challenge</h1>
+        <h1 style="font-size:1.5rem; margin-top:0.3rem;">Full AMC 8 Mixed Challenge</h1>
         <p style="color:var(--text-muted); font-size:0.9rem;">
-          Randomized real past AMC 8 questions across all live Geometry and Probability topics.
+          Randomized past AMC 8 and AMC 8-style practice questions across all 5 pillars (Geometry, Probability, Algebra, Number Theory &amp; Counting).
         </p>
       </div>
       <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
@@ -629,7 +639,7 @@ function renderArchiveView() {
         <span class="badge badge-live">📊 5-Year Exam Classification (2020–2025)</span>
         <h1 style="font-size:1.55rem; margin-top:0.3rem;">Past 5 Years AMC 8 Problem Map</h1>
         <p style="color:var(--text-muted); font-size:0.92rem;">
-          Every classified Geometry & Probability question from the last 5 AMC 8 contests (note: no exam was held in 2021), plus hand-picked classics.
+          Classified official AMC 8 exam questions across all 5 pillars from the last 5 contests (note: no exam was held in 2021), plus hand-picked classics.
         </p>
       </div>
       <button class="btn btn-secondary btn-sm" id="archiveBackBtn" type="button">← Back to Map</button>
@@ -638,7 +648,7 @@ function renderArchiveView() {
     ${recentYears.map(year => {
       const probs = officialProblems.filter(p => p.year === year).sort((a, b) => a.number - b.number);
       if (probs.length === 0) return '';
-      return renderYearTable(`${year} AMC 8`, `Geometry & Probability problems classified by topic`, probs);
+      return renderYearTable(`${year} AMC 8`, `Official AMC 8 problems classified by topic`, probs);
     }).join('')}
 
     ${classicProblems.length > 0
@@ -694,6 +704,7 @@ function renderResourcesView() {
 function attachDashboardEvents() {
   document.getElementById('heroStartGeo')?.addEventListener('click', () => openTopic('G1'));
   document.getElementById('heroStartProb')?.addEventListener('click', () => openTopic('P1'));
+  document.getElementById('heroStartAlg')?.addEventListener('click', () => openTopic('A1'));
 
   document.querySelectorAll('[data-filter]').forEach(btn => {
     btn.addEventListener('click', () => {
