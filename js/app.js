@@ -1,10 +1,11 @@
-import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=6';
-import { GEOMETRY_TOPICS } from './data/geometry.js?v=6';
-import { PROBABILITY_TOPICS } from './data/probability.js?v=6';
-import { ALGEBRA_TOPICS } from './data/algebra.js?v=6';
-import { NUMBER_THEORY_TOPICS } from './data/numberTheory.js?v=6';
-import { COUNTING_LOGIC_TOPICS } from './data/countingLogic.js?v=6';
-import { renderDiagram } from './components/diagrams.js?v=6';
+import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=7';
+import { GEOMETRY_TOPICS } from './data/geometry.js?v=7';
+import { PROBABILITY_TOPICS } from './data/probability.js?v=7';
+import { ALGEBRA_TOPICS } from './data/algebra.js?v=7';
+import { NUMBER_THEORY_TOPICS } from './data/numberTheory.js?v=7';
+import { COUNTING_LOGIC_TOPICS } from './data/countingLogic.js?v=7';
+import { ARCHIVE_10YR, ARCHIVE_YEARS } from './data/archive10yr.js?v=7';
+import { renderDiagram } from './components/diagrams.js?v=7';
 
 const STORAGE_KEY = 'amc8_quest_progress_v1';
 
@@ -35,8 +36,16 @@ const state = {
   shownHints: new Set(),
   shownSolutions: new Set(),
   quizOrder: [],
+  archiveFilterYear: 'all',
+  archiveFilterPillar: 'all',
+  archiveFilterTopic: 'all',
+  archiveFilterDiff: 'all',
+  archiveSearch: '',
   progress: loadProgress(),
 };
+
+const INTERACTIVE_IDS = new Set(ALL_PROBLEMS.map(p => p.id));
+const TOPIC_MAP = Object.fromEntries(ALL_TOPICS.map(t => [t.id, t]));
 
 function loadProgress() {
   try {
@@ -586,44 +595,87 @@ function renderQuizView() {
 }
 
 function renderArchiveView() {
-  const recentYears = [2025, 2024, 2023, 2022, 2020];
-  const officialProblems = ALL_PROBLEMS.filter(p => p.isOfficial !== false && Boolean(p.year));
-  const classicProblems = officialProblems.filter(p => !recentYears.includes(p.year)).sort((a, b) => b.year - a.year || a.number - b.number);
+  const q = state.archiveSearch.trim().toLowerCase();
 
-  const renderYearTable = (title, subtitle, probs) => `
+  // Compute 10-year distribution across the 5 pillars
+  const totalArchive = ARCHIVE_10YR.length;
+  const pillarCounts = PILLARS.map(p => {
+    const count = ARCHIVE_10YR.filter(item => item.pillar === p.id).length;
+    return { ...p, count, pct: Math.round((count / totalArchive) * 100) };
+  });
+
+  const filtered = ARCHIVE_10YR.filter(item => {
+    if (state.archiveFilterYear !== 'all' && String(item.year) !== state.archiveFilterYear) return false;
+    if (state.archiveFilterPillar !== 'all' && item.pillar !== state.archiveFilterPillar) return false;
+    if (state.archiveFilterTopic !== 'all' && item.topicId !== state.archiveFilterTopic) return false;
+    if (state.archiveFilterDiff !== 'all' && item.difficulty !== state.archiveFilterDiff) return false;
+    if (q) {
+      const topicTitle = TOPIC_MAP[item.topicId]?.title?.toLowerCase() || '';
+      const hay = `${item.year} #${item.number} ${item.topicId} ${topicTitle} ${item.summary}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const availableTopics = ALL_TOPICS.filter(t =>
+    state.archiveFilterPillar === 'all' || t.pillar === state.archiveFilterPillar
+  );
+
+  const solvedArchiveCount = ARCHIVE_10YR.filter(item => state.progress.solvedProblems.includes(item.id)).length;
+
+  // Group filtered problems by year (descending)
+  const yearsWithMatches = ARCHIVE_YEARS.filter(y => filtered.some(item => item.year === y));
+
+  const renderYearTable = (year, probs) => `
     <section class="archive-year-block">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
         <div>
-          <h2 style="font-size:1.15rem; font-weight:800;">${title}</h2>
-          <p style="font-size:0.84rem; color:var(--text-muted);">${subtitle}</p>
+          <h2 style="font-size:1.15rem; font-weight:800;">${year} AMC 8</h2>
+          <p style="font-size:0.84rem; color:var(--text-muted);">
+            Showing ${probs.length} of 25 official problems ·
+            <a href="https://artofproblemsolving.com/wiki/index.php/${year}_AMC_8_Problems" target="_blank" rel="noopener noreferrer" style="color:var(--primary); font-weight:600;">Full ${year} Exam on AoPS ↗</a>
+          </p>
         </div>
-        <span class="badge badge-diff-standard">${probs.length} Classified ${probs.length === 1 ? 'Problem' : 'Problems'}</span>
+        <span class="badge badge-diff-standard">${probs.filter(p => state.progress.solvedProblems.includes(p.id)).length}/${probs.length} Done</span>
       </div>
       <table class="archive-table">
         <thead>
           <tr>
-            <th>Problem</th>
-            <th>Module & Topic</th>
-            <th>Difficulty</th>
-            <th>Status</th>
-            <th>Action</th>
+            <th>#</th>
+            <th>Topic &amp; Module</th>
+            <th>Concept Summary</th>
+            <th>Level</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
           ${probs.map(p => {
             const pillar = getPillarById(p.pillar);
+            const topic = TOPIC_MAP[p.topicId];
             const solved = state.progress.solvedProblems.includes(p.id);
+            const hasInteractive = INTERACTIVE_IDS.has(p.id);
             return `
               <tr>
-                <td><strong>${p.year} AMC 8 #${p.number}</strong></td>
-                <td>
+                <td><strong>#${p.number}</strong></td>
+                <td style="white-space:nowrap;">
                   <span class="topic-code" style="background:${pillar.bgLight}; color:${pillar.color};">${p.topicId}</span>
-                  <span style="margin-left:0.35rem;">${p.topicTitle}</span>
+                  <span style="margin-left:0.3rem; font-size:0.82rem; color:var(--text-muted);">${topic ? topic.title : p.pillar}</span>
                 </td>
+                <td style="font-size:0.84rem; color:var(--text);">${p.summary}</td>
                 <td><span class="badge ${difficultyBadgeClass(p.difficulty)}">${p.difficulty}</span></td>
-                <td>${solved ? '<span class="badge badge-live">✓ Solved</span>' : '<span class="badge badge-soon">Unsolved</span>'}</td>
-                <td>
-                  <button class="btn btn-secondary btn-sm" data-open-practice="${p.topicId}" type="button">Solve →</button>
+                <td style="white-space:nowrap;">
+                  <div style="display:flex; gap:0.35rem; align-items:center;">
+                    <button
+                      class="btn ${solved ? 'btn-success' : 'btn-ghost'} btn-sm"
+                      type="button"
+                      data-toggle-archive-done="${p.id}"
+                      title="Mark problem done"
+                    >${solved ? '✓' : '○'}</button>
+                    ${hasInteractive
+                      ? `<button class="btn btn-primary btn-sm" data-open-practice="${p.topicId}" type="button">Solve ⚡</button>`
+                      : `<button class="btn btn-secondary btn-sm" data-open-lesson="${p.topicId}" type="button">Study ${p.topicId}</button>`}
+                    <a class="btn btn-ghost btn-sm" href="${p.aopsUrl}" target="_blank" rel="noopener noreferrer">AoPS ↗</a>
+                  </div>
                 </td>
               </tr>
             `;
@@ -636,24 +688,78 @@ function renderArchiveView() {
   return `
     <div class="quiz-header">
       <div>
-        <span class="badge badge-live">📊 5-Year Exam Classification (2020–2025)</span>
-        <h1 style="font-size:1.55rem; margin-top:0.3rem;">Past 5 Years AMC 8 Problem Map</h1>
+        <span class="badge badge-live">📊 Complete 10-Year Exam Classification (2015–2025)</span>
+        <h1 style="font-size:1.55rem; margin-top:0.3rem;">Past 10 Years AMC 8 Archive (250 Problems)</h1>
         <p style="color:var(--text-muted); font-size:0.92rem;">
-          Classified official AMC 8 exam questions across all 5 pillars from the last 5 contests (note: no exam was held in 2021), plus hand-picked classics.
+          All 250 official problems from the last 10 AMC 8 contests (2015–2025, no exam in 2021) classified into all 5 modules and 30 topics.
         </p>
       </div>
-      <button class="btn btn-secondary btn-sm" id="archiveBackBtn" type="button">← Back to Map</button>
+      <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <span class="badge badge-live">✓ ${solvedArchiveCount} / ${totalArchive} Completed</span>
+        <button class="btn btn-secondary btn-sm" id="archiveBackBtn" type="button">← Back to Map</button>
+      </div>
     </div>
 
-    ${recentYears.map(year => {
-      const probs = officialProblems.filter(p => p.year === year).sort((a, b) => a.number - b.number);
-      if (probs.length === 0) return '';
-      return renderYearTable(`${year} AMC 8`, `Official AMC 8 problems classified by topic`, probs);
-    }).join('')}
+    <div class="archive-stats-grid" aria-label="10-Year Distribution by Module">
+      ${pillarCounts.map(p => `
+        <button
+          class="archive-stat-card ${state.archiveFilterPillar === p.id ? 'active' : ''}"
+          type="button"
+          data-archive-pillar="${p.id}"
+        >
+          <div style="font-size:0.82rem; font-weight:700; color:${p.color};">${p.icon} ${p.shortName}</div>
+          <div style="font-size:1.35rem; font-weight:800; margin:0.15rem 0;">${p.count} <span style="font-size:0.82rem; font-weight:600; color:var(--text-muted);">(${p.pct}%)</span></div>
+          <div style="font-size:0.75rem; color:var(--text-muted);">Click to filter</div>
+        </button>
+      `).join('')}
+    </div>
 
-    ${classicProblems.length > 0
-      ? renderYearTable('Classic Foundational AMC 8 Problems (Pre-2020)', 'High-yield classics covering complementary probability, angle ratios, and cylinder volume', classicProblems)
-      : ''}
+    <div class="archive-filters-bar">
+      <select class="archive-select" id="archiveYearSelect" aria-label="Filter by Year">
+        <option value="all" ${state.archiveFilterYear === 'all' ? 'selected' : ''}>All 10 Years (250)</option>
+        ${ARCHIVE_YEARS.map(y => `<option value="${y}" ${state.archiveFilterYear === String(y) ? 'selected' : ''}>${y} AMC 8 (25)</option>`).join('')}
+      </select>
+
+      <select class="archive-select" id="archivePillarSelect" aria-label="Filter by Module">
+        <option value="all" ${state.archiveFilterPillar === 'all' ? 'selected' : ''}>All 5 Modules</option>
+        ${PILLARS.map(p => `<option value="${p.id}" ${state.archiveFilterPillar === p.id ? 'selected' : ''}>${p.icon} ${p.name}</option>`).join('')}
+      </select>
+
+      <select class="archive-select" id="archiveTopicSelect" aria-label="Filter by Topic">
+        <option value="all" ${state.archiveFilterTopic === 'all' ? 'selected' : ''}>All Topics (${availableTopics.length})</option>
+        ${availableTopics.map(t => `<option value="${t.id}" ${state.archiveFilterTopic === t.id ? 'selected' : ''}>${t.id} — ${t.title}</option>`).join('')}
+      </select>
+
+      <select class="archive-select" id="archiveDiffSelect" aria-label="Filter by Difficulty">
+        <option value="all" ${state.archiveFilterDiff === 'all' ? 'selected' : ''}>All Levels (Q1–25)</option>
+        <option value="Warm-up" ${state.archiveFilterDiff === 'Warm-up' ? 'selected' : ''}>Warm-up (Q1–8)</option>
+        <option value="Standard" ${state.archiveFilterDiff === 'Standard' ? 'selected' : ''}>Standard (Q9–16)</option>
+        <option value="Challenge" ${state.archiveFilterDiff === 'Challenge' ? 'selected' : ''}>Challenge (Q17–21)</option>
+        <option value="Final Boss" ${state.archiveFilterDiff === 'Final Boss' ? 'selected' : ''}>Final Boss (Q22–25)</option>
+      </select>
+
+      <input
+        type="search"
+        class="search-input"
+        id="archiveSearchInput"
+        placeholder="Search keyword (e.g. circle, LCM, dice)..."
+        value="${escapeHtml(state.archiveSearch)}"
+        style="flex:1; min-width:180px;"
+      />
+
+      ${(state.archiveFilterYear !== 'all' || state.archiveFilterPillar !== 'all' || state.archiveFilterTopic !== 'all' || state.archiveFilterDiff !== 'all' || state.archiveSearch)
+        ? `<button class="btn btn-ghost btn-sm" id="archiveResetFiltersBtn" type="button">✕ Clear Filters</button>`
+        : ''}
+    </div>
+
+    <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:0.9rem;">
+      Showing <strong>${filtered.length}</strong> of ${totalArchive} classified AMC 8 problems.
+      Problems with <strong>Solve ⚡</strong> include built-in interactive quizzes &amp; diagrams right in this app!
+    </p>
+
+    ${yearsWithMatches.length > 0
+      ? yearsWithMatches.map(y => renderYearTable(y, filtered.filter(item => item.year === y))).join('')
+      : '<p style="text-align:center; padding:2rem; color:var(--text-muted);">No problems match these filters. Try clearing one of the filters above!</p>'}
   `;
 }
 
@@ -663,10 +769,86 @@ function attachArchiveEvents() {
     render();
   });
 
+  document.querySelectorAll('[data-archive-pillar]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.archivePillar;
+      state.archiveFilterPillar = state.archiveFilterPillar === pid ? 'all' : pid;
+      state.archiveFilterTopic = 'all';
+      render();
+    });
+  });
+
+  document.getElementById('archiveYearSelect')?.addEventListener('change', e => {
+    state.archiveFilterYear = e.target.value;
+    render();
+  });
+
+  document.getElementById('archivePillarSelect')?.addEventListener('change', e => {
+    state.archiveFilterPillar = e.target.value;
+    state.archiveFilterTopic = 'all';
+    render();
+  });
+
+  document.getElementById('archiveTopicSelect')?.addEventListener('change', e => {
+    state.archiveFilterTopic = e.target.value;
+    render();
+  });
+
+  document.getElementById('archiveDiffSelect')?.addEventListener('change', e => {
+    state.archiveFilterDiff = e.target.value;
+    render();
+  });
+
+  const searchInput = document.getElementById('archiveSearchInput');
+  if (searchInput) {
+    searchInput.addEventListener('input', e => {
+      state.archiveSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const refreshed = document.getElementById('archiveSearchInput');
+      if (refreshed) {
+        refreshed.focus();
+        refreshed.setSelectionRange(pos, pos);
+      }
+    });
+  }
+
+  document.getElementById('archiveResetFiltersBtn')?.addEventListener('click', () => {
+    state.archiveFilterYear = 'all';
+    state.archiveFilterPillar = 'all';
+    state.archiveFilterTopic = 'all';
+    state.archiveFilterDiff = 'all';
+    state.archiveSearch = '';
+    render();
+  });
+
+  document.querySelectorAll('[data-toggle-archive-done]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.toggleArchiveDone;
+      const idx = state.progress.solvedProblems.indexOf(pid);
+      if (idx === -1) state.progress.solvedProblems.push(pid);
+      else state.progress.solvedProblems.splice(idx, 1);
+      saveProgress();
+      render();
+    });
+  });
+
   document.querySelectorAll('[data-open-practice]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.activeTopicId = btn.dataset.openPractice;
       state.activeTab = 'practice';
+      state.activeVideoIndex = 0;
+      state.view = 'topic';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  document.querySelectorAll('[data-open-lesson]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeTopicId = btn.dataset.openLesson;
+      state.activeTab = 'concepts';
+      state.activeVideoIndex = 0;
       state.view = 'topic';
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
