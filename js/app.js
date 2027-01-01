@@ -1,11 +1,11 @@
-import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=7';
-import { GEOMETRY_TOPICS } from './data/geometry.js?v=7';
-import { PROBABILITY_TOPICS } from './data/probability.js?v=7';
-import { ALGEBRA_TOPICS } from './data/algebra.js?v=7';
-import { NUMBER_THEORY_TOPICS } from './data/numberTheory.js?v=7';
-import { COUNTING_LOGIC_TOPICS } from './data/countingLogic.js?v=7';
-import { ARCHIVE_10YR, ARCHIVE_YEARS } from './data/archive10yr.js?v=7';
-import { renderDiagram } from './components/diagrams.js?v=7';
+import { PILLARS, UPCOMING_TOPICS, FREE_RESOURCE_HUB } from './data/curriculum.js?v=8';
+import { GEOMETRY_TOPICS } from './data/geometry.js?v=8';
+import { PROBABILITY_TOPICS } from './data/probability.js?v=8';
+import { ALGEBRA_TOPICS } from './data/algebra.js?v=8';
+import { NUMBER_THEORY_TOPICS } from './data/numberTheory.js?v=8';
+import { COUNTING_LOGIC_TOPICS } from './data/countingLogic.js?v=8';
+import { ARCHIVE_10YR, ARCHIVE_YEARS } from './data/archive10yr.js?v=8';
+import { renderDiagram } from './components/diagrams.js?v=8';
 
 const STORAGE_KEY = 'amc8_quest_progress_v1';
 
@@ -46,6 +46,24 @@ const state = {
 
 const INTERACTIVE_IDS = new Set(ALL_PROBLEMS.map(p => p.id));
 const TOPIC_MAP = Object.fromEntries(ALL_TOPICS.map(t => [t.id, t]));
+const ALL_OFFICIAL_IDS = new Set([
+  ...ARCHIVE_10YR.map(p => p.id),
+  ...ALL_PROBLEMS.map(p => p.id),
+]);
+
+function getTopicOfficialProblems(topic) {
+  const interactive = topic.problems || [];
+  const interactiveIds = new Set(interactive.map(p => p.id));
+  const archiveOnly = ARCHIVE_10YR.filter(
+    item => item.topicId === topic.id && !interactiveIds.has(item.id)
+  );
+  return {
+    interactive,
+    archiveOnly,
+    allIds: [...interactive.map(p => p.id), ...archiveOnly.map(p => p.id)],
+    total: interactive.length + archiveOnly.length,
+  };
+}
 
 function loadProgress() {
   try {
@@ -80,9 +98,10 @@ function updateHeaderStats() {
   const xpEl = document.getElementById('statXp');
   const solvedEl = document.getElementById('statSolved');
   const totalEl = document.getElementById('statTotalProblems');
+  const officialSolved = state.progress.solvedProblems.filter(id => ALL_OFFICIAL_IDS.has(id)).length;
   if (xpEl) xpEl.textContent = String(getXP());
-  if (solvedEl) solvedEl.textContent = String(state.progress.solvedProblems.length);
-  if (totalEl) totalEl.textContent = String(ALL_PROBLEMS.length);
+  if (solvedEl) solvedEl.textContent = String(officialSolved);
+  if (totalEl) totalEl.textContent = String(ALL_OFFICIAL_IDS.size);
 }
 
 function getPillarById(id) {
@@ -181,7 +200,7 @@ function renderDashboard() {
         <h1>Master the AMC 8, One Topic at a Time.</h1>
         <p>
           All <strong>5 AMC 8 Pillars (${ALL_TOPICS.length} topics)</strong> are 100% live! Study AoPS-aligned lessons,
-          watch exact free AoPS YouTube walkthroughs, and solve ${ALL_PROBLEMS.length} real past AMC 8 &amp; practice problems.
+          watch exact free AoPS YouTube walkthroughs, and practice with <strong>${ALL_OFFICIAL_IDS.size} real past AMC 8 exam problems</strong>.
         </p>
         <div class="hero-actions">
           <button class="btn btn-primary" id="heroStartGeo" type="button">📐 Geometry (G1)</button>
@@ -197,7 +216,7 @@ function renderDashboard() {
           <div class="progress-fill" style="width:${pct}%;"></div>
         </div>
         <div style="display:flex; justify-content:space-between; margin-top:0.65rem; font-size:0.82rem; color:#E0E7FF;">
-          <span>Solved: ${state.progress.solvedProblems.length}/${ALL_PROBLEMS.length} problems</span>
+          <span>Solved: ${state.progress.solvedProblems.filter(id => ALL_OFFICIAL_IDS.has(id)).length}/${ALL_OFFICIAL_IDS.size} past AMC 8 problems</span>
           <span>${pct}%</span>
         </div>
       </div>
@@ -229,8 +248,9 @@ function renderDashboard() {
 function renderTopicCard(topic, pillar) {
   const isLive = topic.status === 'live';
   const isCompleted = state.progress.completedTopics.includes(topic.id);
+  const topicProbs = isLive ? getTopicOfficialProblems(topic) : { total: 0, allIds: [] };
   const solvedInTopic = isLive
-    ? topic.problems.filter(p => state.progress.solvedProblems.includes(p.id)).length
+    ? topicProbs.allIds.filter(id => state.progress.solvedProblems.includes(id)).length
     : 0;
 
   return `
@@ -249,7 +269,7 @@ function renderTopicCard(topic, pillar) {
       <div class="topic-card-footer">
         <span>Freq: ${topic.frequency}</span>
         ${isLive
-          ? `<span style="color:${pillar.color};">${solvedInTopic}/${topic.problems.length} Solved →</span>`
+          ? `<span style="color:${pillar.color};">${solvedInTopic}/${topicProbs.total} Past AMC 8 →</span>`
           : '<span>Roadmap Preview</span>'}
       </div>
     </article>
@@ -265,6 +285,8 @@ function renderTopicStudio() {
   const idx = LIVE_TOPICS.findIndex(t => t.id === topic.id);
   const prevTopic = idx > 0 ? LIVE_TOPICS[idx - 1] : null;
   const nextTopic = idx < LIVE_TOPICS.length - 1 ? LIVE_TOPICS[idx + 1] : null;
+
+  const topicProbs = getTopicOfficialProblems(topic);
 
   return `
     <div class="studio-nav">
@@ -302,14 +324,14 @@ function renderTopicStudio() {
         🎬 Free Video Lessons (${topic.videos.length})
       </button>
       <button class="tab-btn ${state.activeTab === 'practice' ? 'active' : ''}" data-tab="practice" type="button">
-        🏆 Past AMC 8 Problems (${topic.problems.length})
+        🏆 Past AMC 8 Problems (${topicProbs.total})
       </button>
     </div>
 
     <div class="tab-panel">
       ${state.activeTab === 'concepts' ? renderConceptsTab(topic) : ''}
       ${state.activeTab === 'videos' ? renderVideosTab(topic) : ''}
-      ${state.activeTab === 'practice' ? renderPracticeTab(topic.problems) : ''}
+      ${state.activeTab === 'practice' ? renderTopicPracticeTab(topic) : ''}
     </div>
   `;
 }
@@ -481,6 +503,67 @@ function renderPracticeTab(problems) {
   `;
 }
 
+function renderTopicPracticeTab(topic) {
+  const { interactive, archiveOnly } = getTopicOfficialProblems(topic);
+
+  return `
+    ${interactive.length > 0 ? `
+      <h2 class="section-heading">⚡ Interactive Official Past AMC 8 Problems (${interactive.length})</h2>
+      <div class="problems-list" style="margin-bottom:1.6rem;">
+        ${interactive.map(p => renderProblemCard(p)).join('')}
+      </div>
+    ` : ''}
+
+    ${archiveOnly.length > 0 ? `
+      <section class="archive-year-block">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <div>
+            <h2 style="font-size:1.1rem; font-weight:800;">📚 All Other Past AMC 8 Problems for ${topic.id} (2015–2025)</h2>
+            <p style="font-size:0.84rem; color:var(--text-muted);">
+              Click <strong>AoPS ↗</strong> to view the official MAA problem &amp; step-by-step solutions, and check <strong>○ / ✓</strong> to track your mastery.
+            </p>
+          </div>
+          <span class="badge badge-official">${archiveOnly.length} Official Past ${archiveOnly.length === 1 ? 'Problem' : 'Problems'}</span>
+        </div>
+
+        <table class="archive-table">
+          <thead>
+            <tr>
+              <th>Exam Problem</th>
+              <th>Concept Summary</th>
+              <th>Level</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${archiveOnly.map(p => {
+              const solved = state.progress.solvedProblems.includes(p.id);
+              return `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${p.year} AMC 8 #${p.number}</strong></td>
+                  <td style="font-size:0.86rem; color:var(--text);">${p.summary}</td>
+                  <td><span class="badge ${difficultyBadgeClass(p.difficulty)}">${p.difficulty}</span></td>
+                  <td style="white-space:nowrap;">
+                    <div style="display:flex; gap:0.35rem; align-items:center;">
+                      <button
+                        class="btn ${solved ? 'btn-success' : 'btn-ghost'} btn-sm"
+                        type="button"
+                        data-toggle-archive-done="${p.id}"
+                        title="Mark problem solved"
+                      >${solved ? '✓ Done' : '○ Mark Done'}</button>
+                      <a class="btn btn-secondary btn-sm" href="${p.aopsUrl}" target="_blank" rel="noopener noreferrer">AoPS ↗</a>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </section>
+    ` : ''}
+  `;
+}
+
 function renderProblemCard(p) {
   const fb = state.problemFeedback[p.id];
   const isSolved = state.progress.solvedProblems.includes(p.id);
@@ -580,7 +663,7 @@ function renderQuizView() {
         <span class="badge badge-live">⚡ Mixed Practice Arena</span>
         <h1 style="font-size:1.5rem; margin-top:0.3rem;">Full AMC 8 Mixed Challenge</h1>
         <p style="color:var(--text-muted); font-size:0.9rem;">
-          Randomized past AMC 8 and AMC 8-style practice questions across all 5 pillars (Geometry, Probability, Algebra, Number Theory &amp; Counting).
+          Randomized official past AMC 8 exam questions across all 5 pillars (Geometry, Probability, Algebra, Number Theory &amp; Counting).
         </p>
       </div>
       <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
@@ -976,6 +1059,17 @@ function attachTopicStudioEvents() {
   document.querySelectorAll('[data-select-video]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.activeVideoIndex = Number(btn.dataset.selectVideo) || 0;
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-toggle-archive-done]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.toggleArchiveDone;
+      const idx = state.progress.solvedProblems.indexOf(pid);
+      if (idx === -1) state.progress.solvedProblems.push(pid);
+      else state.progress.solvedProblems.splice(idx, 1);
+      saveProgress();
       render();
     });
   });
